@@ -1,0 +1,126 @@
+// ============================================================
+// SOFT & WARE TECHNOLOGY — Schéma de base de données (Prisma)
+// PostgreSQL
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------------------------------------------
+// Rôles applicatifs : ADMIN (back-office) / CLIENT (espace client)
+// ------------------------------------------------------------
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+// ------------------------------------------------------------
+// Catégories de réalisations — reprend les domaines de service
+// affichés sur le site (filtres de la page Réalisations)
+// ------------------------------------------------------------
+enum ProjectCategory {
+  LOGICIEL
+  WEB
+  RESEAU
+  FORMATION
+  MAINTENANCE
+  AUTRE
+}
+
+// ------------------------------------------------------------
+// Statut d'avancement d'un projet, utile pour l'espace client
+// ------------------------------------------------------------
+enum ProjectStatus {
+  EN_ATTENTE
+  EN_COURS
+  TERMINE
+  SUSPENDU
+}
+
+// ------------------------------------------------------------
+// Utilisateurs : administrateurs ET clients dans une seule table,
+// distingués par le champ "role". Simplifie l'authentification
+// (un seul système de login pour /admin et /espace-client).
+// ------------------------------------------------------------
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CLIENT)
+
+  fullName     String
+  organisation String?
+  phone        String?
+
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Un client peut être lié à plusieurs projets (espace client)
+  projects     Project[] @relation("ClientProjects")
+
+  // Réalisations publiées par un admin (traçabilité : qui a créé quoi)
+  createdProjects Project[] @relation("CreatedBy")
+
+  @@index([role])
+  @@map("users")
+}
+
+// ------------------------------------------------------------
+// Réalisations affichées sur la page "Réalisations" du site public,
+// et éditables depuis le back-office admin.
+// ------------------------------------------------------------
+model Project {
+  id          String          @id @default(uuid())
+  title       String
+  description String
+  category    ProjectCategory
+  sector      String?         // ex: "Administration publique", "ONG"
+  imageUrl    String?         // URL Cloudinary
+  status      ProjectStatus   @default(EN_COURS)
+  featured    Boolean         @default(false) // mis en avant sur l'accueil
+  isPublished Boolean         @default(true)  // visible publiquement ou brouillon
+
+  // Client concerné (facultatif — un projet peut ne pas avoir de client rattaché
+  // s'il s'agit simplement d'une réalisation vitrine)
+  client      User?           @relation("ClientProjects", fields: [clientId], references: [id])
+  clientId    String?
+
+  // Admin qui a créé la fiche (traçabilité interne)
+  createdBy   User?           @relation("CreatedBy", fields: [createdById], references: [id])
+  createdById String?
+
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([category])
+  @@index([isPublished])
+  @@map("projects")
+}
+
+// ------------------------------------------------------------
+// Messages envoyés depuis le formulaire de contact du site public.
+// Remplace Formspree : stockage en base + notification email.
+// ------------------------------------------------------------
+model Message {
+  id           String   @id @default(uuid())
+  name         String
+  email        String
+  organisation String?
+  service      String?  // service concerné, sélectionné dans le formulaire
+  content      String
+
+  isRead       Boolean  @default(false)
+  isArchived   Boolean  @default(false)
+
+  createdAt    DateTime @default(now())
+
+  @@index([isRead])
+  @@map("messages")
+}
