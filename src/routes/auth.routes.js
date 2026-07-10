@@ -82,4 +82,19 @@ router.post('/register', authenticate, requireRole('ADMIN'), async (req, res, ne
   }
 });
 
+// GET /api/auth/clients
+// Admin — liste des comptes clients, utilisée pour rattacher une réalisation à un client.
+router.get('/clients', authenticate, requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const clients = await prisma.user.findMany({
+      where: { role: 'CLIENT' },
+      select: { id: true, fullName: true, email: true, organisation: true, isActive: true, createdAt: true },
+      orderBy: { fullName: 'asc' },
+    });
+    res.json(clients);
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
